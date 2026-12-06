@@ -5,7 +5,7 @@ import FlowTable from "./components/FlowTable.jsx";
 import TrafficChart from "./components/TrafficChart.jsx";
 import { bucketCounts, isAlertActive, mergeEvent, mergeFlows } from "./utils";
 import VolumetricBanner from "./components/VolumetricBanner.jsx";
-import EarlyWarningBanner from "./components/EarlyWarningBanner.jsx";
+
 
 const HOST = import.meta.env.VITE_API_HOST ?? "localhost:8000";
 const HTTP_URL = `http://${HOST}`;
