@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from api.database import FlowLog, SessionLocal, init_db
 from api.inference import Detector
 from api.schemas import FlowEvent, IngestRequest
+from api.schemas import FlowEvent, IngestRequest, VolumetricEvent, VolumetricIngestRequest
 
 log = logging.getLogger("netguard.api")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -139,3 +140,23 @@ async def ws_flows(ws: WebSocket) -> None:
         pass
     finally:
         manager.disconnect(ws)
+
+@app.post("/ingest/volumetric")
+async def ingest_volumetric(req: VolumetricIngestRequest) -> dict:
+    """Broadcast-only: these alerts come from the sniffer's destination-side rate
+    counter, not the ML classifier, so there is no per-flow row to store. They catch
+    floods where the attacker spoofs a different source per packet."""
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    events = [
+        {
+            "type": "volumetric",
+            **VolumetricEvent(
+                timestamp=now, dst_ip=a.dst_ip, dst_port=a.dst_port,
+                protocol=a.protocol, rate_pps=a.rate_pps,
+            ).model_dump(),
+        }
+        for a in req.alerts
+    ]
+    await manager.broadcast(events)
+    log.info("volumetric alerts: %s", [(e["dst_ip"], e["dst_port"], round(e["rate_pps"])) for e in events])
+    return {"broadcast": len(events)}

@@ -41,3 +41,28 @@ class FlowEvent(BaseModel):
     confidence: float
     is_alert: bool
     top_reasons: list[str]
+
+class VolumetricAlertIn(BaseModel):
+    dst_ip: str
+    dst_port: int
+    protocol: int
+    rate_pps: float
+    window_seconds: float
+
+
+class VolumetricIngestRequest(BaseModel):
+    alerts: list[VolumetricAlertIn] = Field(max_length=1000)
+
+
+class VolumetricEvent(BaseModel):
+    """Broadcast-only (not persisted): a destination-side rate alert, independent of
+    the per-flow ML classifier. Catches floods that spoof a different source per
+    packet, which defeats flow-based grouping. See capture/volumetric.py.
+    """
+
+    timestamp: str
+    dst_ip: str
+    dst_port: int
+    protocol: int
+    rate_pps: float
+    is_alert: bool = True

@@ -52,6 +52,7 @@ def _key(p: PacketRecord) -> tuple:
     return (a, b, p.proto)
 
 
+
 class FlowTable:
     def __init__(self, idle_timeout: float = IDLE_TIMEOUT, active_timeout: float = ACTIVE_TIMEOUT):
         self.idle_timeout = idle_timeout

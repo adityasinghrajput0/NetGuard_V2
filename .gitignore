@@ -1,7 +1,7 @@
 venv/
 __pycache__/
 *.pyc
-.env.example
+.env
 netguard.db*
 data/*
 !data/.gitkeep

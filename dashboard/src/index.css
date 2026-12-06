@@ -29,7 +29,7 @@ body {
 .app {
   height: 100%;
   display: grid;
-  grid-template-rows: auto 64px minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-rows: auto auto auto minmax(0, 2fr) minmax(0, 3fr);
   gap: 14px;
   padding: 16px 20px;
 }
@@ -132,6 +132,12 @@ body {
   background: var(--red);
   color: #fff;
   animation: flash 1s ease-in-out infinite;
+}
+
+.banner-volumetric {
+  background: #78350f;
+  color: #fde68a;
+  border: 1px solid #f59e0b;
 }
 
 .banner-text {

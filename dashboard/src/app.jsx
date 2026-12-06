@@ -4,6 +4,8 @@ import AlertBanner from "./components/AlertBanner.jsx";
 import FlowTable from "./components/FlowTable.jsx";
 import TrafficChart from "./components/TrafficChart.jsx";
 import { bucketCounts, isAlertActive, mergeEvent, mergeFlows } from "./utils";
+import VolumetricBanner from "./components/VolumetricBanner.jsx";
+import EarlyWarningBanner from "./components/EarlyWarningBanner.jsx";
 
 const HOST = import.meta.env.VITE_API_HOST ?? "localhost:8000";
 const HTTP_URL = `http://${HOST}`;
@@ -13,7 +15,9 @@ export default function App() {
   const [flows, setFlows] = useState([]);
   const [connected, setConnected] = useState(false);
   const [lastAlert, setLastAlert] = useState(null);
+  const [lastVolumetric, setLastVolumetric] = useState(null);
   const [now, setNow] = useState(Date.now());
+  const [lastPartial, setLastPartial] = useState(null);
 
   // One tick per second drives the rolling chart and the banner auto-clear.
   useEffect(() => {
@@ -51,10 +55,18 @@ export default function App() {
       socket.onmessage = (message) => {
         if (closed) return;
         const event = JSON.parse(message.data);
-        const flow = { ...event, ts: Date.now() };
+        const receivedAt = Date.now();
+        if (event.type === "volumetric") {
+          setLastVolumetric({
+            dst_ip: event.dst_ip, dst_port: event.dst_port,
+            rate_pps: event.rate_pps, receivedAt
+          });
+          return;
+        }
+        const flow = { ...event, ts: receivedAt };
         setFlows((prev) => mergeEvent(prev, flow));
         if (flow.is_alert) {
-          setLastAlert({ src_ip: flow.src_ip, confidence: flow.confidence, receivedAt: flow.ts });
+          setLastAlert({ src_ip: flow.src_ip, confidence: flow.confidence, receivedAt });
         }
       };
       socket.onclose = () => {
@@ -79,6 +91,7 @@ export default function App() {
   const benign60 = sum(series.benign);
   const ddos60 = sum(series.ddos);
   const activeAlert = isAlertActive(lastAlert, now) ? lastAlert : null;
+  const activeVolumetric = isAlertActive(lastVolumetric, now) ? lastVolumetric : null;
 
   return (
     <div className="app">
@@ -107,7 +120,7 @@ export default function App() {
       </header>
 
       <AlertBanner alert={activeAlert} />
-
+      <VolumetricBanner alert={activeVolumetric} />
       <section className="card">
         <h2>Traffic: last 60 seconds</h2>
         <TrafficChart series={series} />
