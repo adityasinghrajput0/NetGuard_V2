@@ -16,7 +16,7 @@ import threading
 from dataclasses import dataclass, field
 
 IDLE_TIMEOUT = 5.0
-ACTIVE_TIMEOUT = 15.0
+ACTIVE_TIMEOUT = 4.0
 
 FIN, SYN, RST, ACK = 0x01, 0x02, 0x04, 0x10
 TCP, UDP = 6, 17
