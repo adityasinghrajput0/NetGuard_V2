@@ -1,10 +1,10 @@
-import { Activity, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
-import AlertBanner from "./components/AlertBanner.jsx";
+import Gauge from "./components/Gauge.jsx";
+import StatusPanel from "./components/StatusPanel.jsx";
+import TopSources from "./components/TopSources.jsx";
 import FlowTable from "./components/FlowTable.jsx";
 import TrafficChart from "./components/TrafficChart.jsx";
 import { bucketCounts, isAlertActive, mergeEvent, mergeFlows } from "./utils";
-import VolumetricBanner from "./components/VolumetricBanner.jsx";
 
 
 const HOST = import.meta.env.VITE_API_HOST ?? "localhost:8000";
@@ -17,7 +17,9 @@ export default function App() {
   const [lastAlert, setLastAlert] = useState(null);
   const [lastVolumetric, setLastVolumetric] = useState(null);
   const [now, setNow] = useState(Date.now());
-  const [lastPartial, setLastPartial] = useState(null);
+  const [onlyFloods, setOnlyFloods] = useState(false);
+  const [sourceFilter, setSourceFilter] = useState(null);
+  const [frozen, setFrozen] = useState(null); // snapshot of flows while the log is paused
 
   // One tick per second drives the rolling chart and the banner auto-clear.
   useEffect(() => {
@@ -86,50 +88,98 @@ export default function App() {
     };
   }, []);
 
-  const series = bucketCounts(flows, now);
+  // Chart ends at the last *finished* second so the right edge doesn't dip while a second is still filling.
+  const series = bucketCounts(flows, now - 1000);
   const sum = (xs) => xs.reduce((a, b) => a + b, 0);
   const benign60 = sum(series.benign);
   const ddos60 = sum(series.ddos);
   const activeAlert = isAlertActive(lastAlert, now) ? lastAlert : null;
   const activeVolumetric = isAlertActive(lastVolumetric, now) ? lastVolumetric : null;
 
+  const total = benign60 + ddos60;
+  const cutoff = Math.floor(now / 1000) - 60;
+  const counts = new Map();
+  for (const f of flows) {
+    if (f.label === "DDoS" && Math.floor(f.ts / 1000) > cutoff) counts.set(f.src_ip, (counts.get(f.src_ip) ?? 0) + 1);
+  }
+  const sources = [...counts.entries()].map(([ip, count]) => ({ ip, count })).sort((a, b) => b.count - a.count).slice(0, 5);
+  
+  const logFlows = frozen ?? flows;
+  const pickSource = (ip) => setSourceFilter((cur) => (cur === ip ? null : ip));
+
   return (
     <div className="app">
-      <header className="header">
-        <div className="brand">
-          <Activity size={26} />
-          <div>
-            <h1>NetGuard AI</h1>
-            <p>Real-time DDoS detection · SYN &amp; UDP floods</p>
-          </div>
-        </div>
-        <div className="stats">
-          <div className="stat">
-            <span className="stat-value">{benign60}</span>
-            <span className="stat-label">Benign (60s)</span>
-          </div>
-          <div className="stat">
-            <span className="stat-value stat-ddos">{ddos60}</span>
-            <span className="stat-label">DDoS (60s)</span>
-          </div>
-          <div className={`chip ${connected ? "chip-on" : "chip-off"}`}>
-            {connected ? <Wifi size={16} /> : <WifiOff size={16} />}
-            {connected ? "Live" : "Reconnecting…"}
-          </div>
-        </div>
+      <header className="topbar" data-enter>
+        <span className="wordmark">NetGuard</span>
+        <span className={`live ${connected ? "live-on" : "live-off"}`}>
+          <i aria-hidden="true" />
+          {connected ? "Live" : "Reconnecting…"}
+        </span>
       </header>
 
-      <AlertBanner alert={activeAlert} />
-      <VolumetricBanner alert={activeVolumetric} />
-      <section className="card">
-        <h2>Traffic: last 60 seconds</h2>
-        <TrafficChart series={series} />
-      </section>
+      <main>
+        <StatusPanel alert={activeAlert} volumetric={activeVolumetric} total={total} flood={ddos60} />
 
-      <section className="card">
-        <h2>Recent flows</h2>
-        <FlowTable flows={flows} />
-      </section>
+        <dl className="figures" data-enter>
+          <div>
+            <dt>Flows in the last minute</dt>
+            <dd>{total.toLocaleString()}</dd>
+          </div>
+          <div>
+            <dt>Flagged as flood</dt>
+            <dd className={ddos60 ? "hot" : ""}>{ddos60.toLocaleString()}</dd>
+          </div>
+        </dl>
+
+        <section className="block panel" data-enter aria-labelledby="chart-h">
+          <div className="panel-head">
+            <h2 id="chart-h">Flows per second</h2>
+            <p className="key">
+              <span><i className="k-normal" />Normal</span>
+              <span><i className="k-flood" />Flood</span>
+            </p>
+          </div>
+          <TrafficChart series={series} />
+          <div className="panel-split">
+            <div className="split-cell">
+              <h3>Traffic mix</h3>
+              <Gauge normal={benign60} flood={ddos60} />
+            </div>
+            <div className="split-cell">
+              <h3>Top flood sources</h3>
+              <TopSources sources={sources} selected={sourceFilter} onSelect={pickSource} />
+            </div>
+          </div>
+        </section>
+
+        <section className="block" data-enter aria-labelledby="log-h">
+          <div className="block-head">
+            <h2 id="log-h">Flow log</h2>
+            <div className="controls">
+              {sourceFilter && (
+                <button type="button" className="chip" onClick={() => setSourceFilter(null)} title="Clear source filter">
+                  <span className="mono">{sourceFilter}</span>
+                  <span aria-hidden="true">×</span>
+                  <span className="sr-only">Clear source filter</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="ghost"
+                aria-pressed={Boolean(frozen)}
+                onClick={() => setFrozen(frozen ? null : flows)}
+              >
+                {frozen ? "Resume" : "Pause"}
+              </button>
+              <label className="toggle">
+                <input type="checkbox" checked={onlyFloods} onChange={(e) => setOnlyFloods(e.target.checked)} />
+                <span>Floods only</span>
+              </label>
+            </div>
+          </div>
+          <FlowTable flows={logFlows} onlyFloods={onlyFloods} source={sourceFilter} paused={Boolean(frozen)} />
+        </section>
+      </main>
     </div>
   );
 }
